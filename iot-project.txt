@@ -1,0 +1,97 @@
+#define BLYNK_TEMPLATE_ID "TMPL3iCe5AjNC" 
+#define BLYNK_TEMPLATE_NAME "SMART PLANT SYSTEM" 
+#define BLYNK_AUTH_TOKEN "mVqwlsLnEBvZyXJxl2GpoWOjnrrL28t2" 
+#include <ESP8266WiFi.h> 
+#include <BlynkSimpleEsp8266.h> 
+#include "DHT.h" 
+// pins setup 
+#define DHTPIN D4 // DHT11 Data Pin 
+#define DHTTYPE DHT11 
+#define SOIL_PIN A0 // Soil Moisture Sensor 
+#define TRIG D5 // Ultrasonic Trigger 
+#define ECHO D6 // Ultrasonic Echo 
+#define LED_PIN D7 // LED Indicator 
+#define BUZZER D8 // Buzzer 
+// wifi setup 
+char auth[] = BLYNK_AUTH_TOKEN; 
+char ssid[] = "Prajapati-Ji"; // WiFi Name 
+char pass[] = "12341234"; // WiFi Password 
+DHT dht(DHTPIN, DHTTYPE); 
+BlynkTimer timer; 
+bool alertSent = false; // Prevent multiple notifications 
+// Function to Send Sensor Data 
+void sendSensorData() { 
+float h = dht.readHumidity(); 
+float t = dht.readTemperature(); 
+int soil = analogRead(SOIL_PIN); 
+soil = map(soil, 1023, 0, 0, 100); // Convert raw analog value to % 
+if (isnan(h) || isnan(t)) { 
+Serial.println(" DHT Sensor Reading Failed!"); 
+return; 
+} 
+Serial.println(" "); 
+Serial.print("Temperature: "); Serial.print(t); Serial.println(" °C"); 
+Serial.print("Humidity: "); Serial.print(h); Serial.println(" %"); 
+Serial.print("Soil Moisture: "); Serial.print(soil); Serial.println(" %"); 
+// Send values to Blynk App 
+Blynk.virtualWrite(V0, t); // Temperature 
+Blynk.virtualWrite(V1, h); // Humidity 
+Blynk.virtualWrite(V2, soil); // Soil Moisture 
+} 
+// Function for Ultrasonic Theft Detection 
+void theftAlert() { 
+digitalWrite(TRIG, LOW); 
+delayMicroseconds(2); 
+digitalWrite(TRIG, HIGH); 
+delayMicroseconds(10); 
+digitalWrite(TRIG, LOW); 
+long duration = pulseIn(ECHO, HIGH); 
+int distance = duration * 0.034 / 2; 
+Serial.print(" Distance from plant: "); 
+Serial.print(distance); 
+Serial.println(" cm"); 
+// If someone is near (within 40 cm) 
+if (distance > 0 && distance < 40) { 
+digitalWrite(LED_PIN, HIGH); 
+digitalWrite(BUZZER, HIGH); 
+Blynk.virtualWrite(V3, 1); // Turn ON LED widget 
+if (!alertSent) { 
+Blynk.logEvent("alert", "Someone is near your plant!"); 
+Serial.println(" ALERT: Someone is near the plant!"); 
+Serial.println("Notification sent to your phone via Blynk!"); 
+alertSent = true; 
+} 
+} else { 
+digitalWrite(LED_PIN, LOW); 
+digitalWrite(BUZZER, LOW); 
+Blynk.virtualWrite(V3, 0); // Turn OFF LED widget 
+if (alertSent) { 
+Serial.println("Area clear. No movement detected."); 
+} 
+alertSent = false; // Ready for next detection 
+} 
+} 
+// ----- Setup ----- 
+void setup() { 
+Serial.begin(115200); 
+pinMode(TRIG, OUTPUT); 
+pinMode(ECHO, INPUT); 
+pinMode(LED_PIN, OUTPUT); 
+pinMode(BUZZER, OUTPUT); 
+dht.begin(); 
+Blynk.begin(auth, ssid, pass); 
+Serial.println("==============================================="); 
+Serial.println(" SMART PLANT SYSTEM STARTED"); 
+Serial.println(" Connecting to WiFi..."); 
+Serial.println(" Connected! Monitoring sensors..."); 
+Serial.println("==============================================="); 
+// Send data every 2 seconds 
+timer.setInterval(2000L, sendSensorData); 
+// Check theft detection every 1 second 
+timer.setInterval(1000L, theftAlert); 
+} 
+// ----- Main Loop ----- 
+void loop() { 
+Blynk.run(); 
+timer.run();
+}
